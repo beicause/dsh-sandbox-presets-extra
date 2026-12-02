@@ -59,6 +59,7 @@ import {
 /** @typedef {import('./contracts.js').SandboxPolicyHost} SandboxPolicyHost */
 /** @typedef {import('./contracts.js').PermissionKnobs} PermissionKnobs */
 /** @typedef {import('./contracts.js').PermissionTableHost} PermissionTableHost */
+/** @typedef {import('./contracts.js').PermissionCatalog} PermissionCatalog */
 /** @typedef {import('./contracts.js').PromptRegistry} PromptRegistry */
 /** @typedef {{ entry: PresetEntry, inherited: boolean }} ResolvedPreset */
 /** @typedef {import('./contracts.js').ReportableRejection} ReportableRejection */
@@ -112,6 +113,33 @@ const serviceOf = (ctx, serviceName) =>
  */
 const isPermissionTableHost = (value) =>
   typeof value === 'object' && value !== null && typeof /** @type {PermissionTableHost} */ (value).presets === 'object'
+
+/**
+ * Narrow a catalog's default list to the presets that resolve without this
+ * plugin loaded.
+ *
+ * `defaultPreset` is persisted in the profile and resolved again in the
+ * permission service constructor, before any plugin can contribute a name. A
+ * name that only exists while this plugin holds its entry in the live table
+ * therefore cannot be a default: selecting it writes a value that fails to
+ * resolve on the next construction, and the config editor rolls the file back.
+ * Keeping such a name in `defaultOptions` offers the operator that write.
+ *
+ * The names kept are exactly the ones this plugin did not introduce, so the
+ * list still covers every preset the profile declares statically.
+ *
+ * @param {PermissionCatalog} catalog - the live catalog.
+ * @param {ReadonlySet<string>} introduced - names this plugin added to the table.
+ * @returns {PermissionCatalog} the catalog with `defaultOptions` narrowed.
+ */
+const defaultsResolvableWithout = (catalog, introduced) => {
+  const kept = catalog.defaultOptions.filter((option) => !introduced.has(option.value))
+  if (kept.length === catalog.defaultOptions.length) return catalog
+  // An empty list would leave the settings row with nothing to offer; the
+  // effective default is then reported alone, and the row stays read-only
+  // rather than presenting a choice that cannot be saved.
+  return { ...catalog, defaultOptions: kept }
+}
 
 /**
  * Whether a name in the permission table still holds the entry written for it,
@@ -714,6 +742,46 @@ export class SandboxPresetsExtraService extends Service {
         /** @type {Map<string, { written: PresetSpec, previous: PresetSpec | undefined }>} */
         const applied = new Map()
 
+        /**
+         * Names that exist in the table only because this plugin put them
+         * there. A name it replaced rather than added keeps its static
+         * declaration, so it still resolves with this plugin unloaded.
+         *
+         * @returns {ReadonlySet<string>} the added names.
+         */
+        const introduced = () =>
+          new Set([...applied].filter(([, slot]) => slot.previous === undefined).map(([presetName]) => presetName))
+
+        // The defaults list is narrowed on the service instance because the
+        // catalog is read through `Reflect.get(service, 'catalog')`, which is
+        // what makes an own property shadow the stock method. The stock
+        // `options` list is left whole: a configured preset stays selectable
+        // for the running session, it just cannot be a future-session default.
+        //
+        // A service exposes `catalog` either as a prototype method or as an own
+        // property; both are the stock reader, so neither is treated as a third
+        // party's override. Only a descriptor this plugin installed is restored
+        // on unload.
+        /** @type {PropertyDescriptor | undefined} */
+        const beforeCatalog = Object.getOwnPropertyDescriptor(permissions, 'catalog')
+        const stockCatalog = /** @type {(() => PermissionCatalog) | undefined} */ (
+          /** @type {{ catalog?: unknown }} */ (permissions).catalog
+        )
+        let installedCatalog = false
+        if (typeof stockCatalog === 'function') {
+          try {
+            Object.defineProperty(permissions, 'catalog', {
+              configurable: true,
+              writable: true,
+              enumerable: beforeCatalog?.enumerable ?? false,
+              value: () => defaultsResolvableWithout(stockCatalog.call(permissions), introduced()),
+            })
+            installedCatalog = true
+          } catch {
+            this._warn('the permission catalog is not writable; the configured presets stay listed as defaults')
+          }
+        }
+
         const sync = () => {
           if (!isPermissionTableHost(permissions)) {
             this._warn('the permission service does not expose its preset table; the configured presets stay unpublished')
@@ -742,6 +810,15 @@ export class SandboxPresetsExtraService extends Service {
         sync()
         return () => {
           this._publish = undefined
+          if (installedCatalog) {
+            try {
+              if (beforeCatalog === undefined) delete /** @type {{ catalog?: unknown }} */ (permissions).catalog
+              else Object.defineProperty(permissions, 'catalog', beforeCatalog)
+            } catch {
+              // A property that stopped being configurable keeps this plugin's
+              // reader; the narrowed list stays correct for the table it holds.
+            }
+          }
           if (!isPermissionTableHost(permissions)) return
           const table = permissions.presets
           for (const [presetName, { written, previous }] of applied) {

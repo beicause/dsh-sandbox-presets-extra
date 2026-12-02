@@ -251,6 +251,86 @@ test('every configured preset is published in the permission table and catalog',
     assert.equal(permissions.presets.rust, undefined);
     assert.equal(permissions.presets.scratch, undefined);
 });
+test('a default offered to the settings row resolves without this plugin', { skip }, async () => {
+    const { SandboxPresetsExtraService } = await import('../src/service.js');
+    const optionOf = (/** @type {string} */ value) => ({ value, name: value });
+    /**
+     * A permission service whose catalog reads the live table, the way the
+     * stock one does: both lists come from `Object.keys(presets)`.
+     */
+    const permissions = {
+        presets: {
+            'read-only': { sandbox: 'read-only', approval: 'ask' },
+            'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
+            'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
+        },
+        emitCatalogChanged: () => { },
+        catalog() {
+            return {
+                options: Object.keys(this.presets).map(optionOf),
+                defaultOptions: Object.keys(this.presets).map(optionOf),
+                defaultPreset: 'workspace-write',
+            };
+        },
+    };
+    const { ctx } = fakeContext({ permissionPresets: permissions });
+    const service = new SandboxPresetsExtraService(asContext(ctx), serviceConfig(SandboxPresetsExtraService.Config, {
+        presets: {
+            rust: { writableDirs: [] },
+            scratch: { sandbox: 'read-only', writableDirs: [] },
+        },
+    }));
+    const catalog = permissions.catalog();
+    // A configured preset stays selectable for the running session.
+    assert.deepEqual(catalog.options.map((option) => option.value), [
+        'read-only', 'workspace-write', 'danger-full-access', 'rust', 'scratch',
+    ]);
+    // It is not offered as a future-session default: `defaultPreset` is persisted
+    // and resolved again in the permission service constructor, which runs before
+    // any plugin contributes a name, so writing one back would fail to resolve.
+    assert.deepEqual(catalog.defaultOptions.map((option) => option.value), [
+        'read-only', 'workspace-write', 'danger-full-access',
+    ]);
+    assert.equal(catalog.defaultPreset, 'workspace-write', 'the effective default is untouched');
+    // Everything else in the catalog is passed through unchanged.
+    assert.deepEqual(catalog.options[0], { value: 'read-only', name: 'read-only' });
+    // Unloading puts the stock method back, so a later read sees the whole table.
+    ctx.disposeEffects();
+    assert.deepEqual(permissions.catalog().defaultOptions.map((option) => option.value), [
+        'read-only', 'workspace-write', 'danger-full-access',
+    ]);
+    assert.equal(service.presetNames.length, 2, 'the service still holds its own entries');
+});
+test('a preset the profile declares statically stays a default choice', { skip }, async () => {
+    const { SandboxPresetsExtraService } = await import('../src/service.js');
+    const optionOf = (/** @type {string} */ value) => ({ value, name: value });
+    // The profile declares `workspace-write-extra` itself, so it resolves with
+    // this plugin unloaded; shadowing its entry must not remove it from the list.
+    const permissions = {
+        presets: {
+            'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
+            'workspace-write-extra': { sandbox: 'workspace-write', approval: 'ask' },
+        },
+        emitCatalogChanged: () => { },
+        catalog() {
+            return {
+                options: Object.keys(this.presets).map(optionOf),
+                defaultOptions: Object.keys(this.presets).map(optionOf),
+                defaultPreset: 'workspace-write',
+            };
+        },
+    };
+    const { ctx } = fakeContext({ permissionPresets: permissions });
+    new SandboxPresetsExtraService(asContext(ctx), serviceConfig(SandboxPresetsExtraService.Config, {
+        presets: {
+            'workspace-write-extra': { writableDirs: [] },
+            rust: { writableDirs: [] },
+        },
+    }));
+    assert.deepEqual(permissions.catalog().defaultOptions.map((option) => option.value), [
+        'workspace-write', 'workspace-write-extra',
+    ]);
+});
 test('a changed preset table is republished live', { skip }, async () => {
     const { SandboxPresetsExtraService } = await import('../src/service.js');
     const catalogChanged = [];

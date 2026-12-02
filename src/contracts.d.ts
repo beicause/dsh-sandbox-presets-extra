@@ -182,6 +182,26 @@ export interface PermissionKnobs {
   readonly approval?: unknown;
 }
 
+/** One preset as the client renders it. */
+export interface PresetOption {
+  /** Stable option value: a configured preset key, live `auto`, or derived `custom`. */
+  readonly value: string;
+  /** The display label. */
+  readonly name: string;
+  /** One user-facing sentence on what the value means; omitted when not configured. */
+  readonly description?: string;
+}
+
+/** The catalog the permission service exposes to current-session UI. */
+export interface PermissionCatalog {
+  /** Every currently selectable preset, in contribution order. */
+  readonly options: readonly PresetOption[];
+  /** Configured presets eligible as defaults for future sessions. */
+  readonly defaultOptions: readonly PresetOption[];
+  /** Effective default when the Config field is omitted. */
+  readonly defaultPreset: string;
+}
+
 /** The permission service surface this plugin reads from and publishes into. */
 export interface PermissionTableHost {
   /** The live preset table; `private` in the shipped typings, so declared here. */
@@ -190,6 +210,11 @@ export interface PermissionTableHost {
   permissionState?(session: unknown): PermissionKnobs | undefined;
   /** Invalidates a client's cached permission catalog. */
   emitCatalogChanged?(): void;
+  /**
+   * The process-level catalog exposed to current-session UI. Read so the
+   * defaults list can be narrowed to the presets that outlive this plugin.
+   */
+  catalog?(): PermissionCatalog;
 }
 
 /** The prompt registry surface this plugin registers its note with. */

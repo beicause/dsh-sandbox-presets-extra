@@ -253,6 +253,21 @@ Like `writableDirs`, `devices` only has an effect under a confined mode.
 
 Preset order is configuration order, which is the order the picker offers them.
 
+### Presets as session defaults
+
+A configured preset is selectable for the running session but is not offered in
+the settings page's default-permission list. `defaultPreset` is persisted in the
+profile and resolved again while the permission service is constructed, which
+happens before any plugin can contribute a name; a name that exists only while
+this plugin holds its entry in the live table therefore cannot be a default.
+Writing one back would fail to resolve on the next construction and the config
+editor would roll the file back.
+
+To make a configured preset the default for new sessions, declare it in the
+`permission` row's `presets` as well, so it resolves without this plugin loaded.
+This plugin then shadows that entry while it is loaded and restores it on
+unload, and the name stays in the defaults list.
+
 ### Settings page
 
 `presets` is a volatile field, so the whole table also appears on the Settings
