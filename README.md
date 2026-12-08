@@ -322,6 +322,17 @@ registration all moved in `0.2.2-rc.2` — so the contract suite tracks the vers
 in `devDependencies`, and a profile running a different one is a case the suite
 was not written against.
 
+The declared peer ranges name the prerelease lines explicitly, as in
+`^4.0.5 || ^4.2.0-0` and `^3.18.4 || ^3.20.0-0`. Plain semver excludes every
+prerelease of a `major.minor.patch` tuple that the range never mentions, so
+`^4.0.5` alone rejects the `4.2.0-alpha` line that a harness prerelease ships.
+Naming each line admits that line while still rejecting a later major.
+
+Neither package is a `@deepseek-ai/dsh` dependent, so the harness boot-time
+requirement check skips both, and `bun install` does not evaluate peer ranges at
+all. npm is the only installer that enforces them, and it fails the install with
+`ERESOLVE`.
+
 ## Platform support
 
 * **Linux with `bwrap`** — fully supported. The configured directories join the

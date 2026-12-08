@@ -253,6 +253,15 @@ workspace-write-extra:
 委派策略、可写根注册在 `0.2.2-rc.2` 里都动过——因此契约套件跟随 `devDependencies` 中的
 版本，运行了别的版本的 profile 属于套件未针对的情形。
 
+声明的 peer 范围逐个点名预发布版线，例如 `^4.0.5 || ^4.2.0-0` 与
+`^3.18.4 || ^3.20.0-0`。标准 semver 会排除范围未提及的 `major.minor.patch` 元组的一切
+预发布版，因此单写 `^4.0.5` 会拒绝 harness 预发布版所用的 `4.2.0-alpha` 版线；逐条点名
+既接受该版线，又仍然拒绝更高的 major。
+
+这两个包都不是 `@deepseek-ai/dsh` 系，harness 启动时的依赖要求检查会跳过它们，
+`bun install` 也完全不校验 peer 范围。npm 是唯一会执行它们的安装器，不满足时报
+`ERESOLVE` 并中止安装。
+
 ## 平台支持
 
 * **Linux + `bwrap`** —— 完全支持。配置的目录以 `--bind <dir> <dir>`、配置的设备以

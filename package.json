@@ -30,8 +30,8 @@
     "no-skips": "bun scripts/require-no-skips.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.5",
-    "@deepseek-ai/schemastery": "^3.18.4"
+    "@deepseek-ai/cordis": "^4.0.5 || ^4.2.0-0",
+    "@deepseek-ai/schemastery": "^3.18.4 || ^3.20.0-0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
