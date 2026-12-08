@@ -23,7 +23,9 @@ import { applyExtraDirsConfine } from '../src/provider.js';
  */
 const fakeFs = (thrown) => ({
     async checkedTarget(_target, _policy) { throw thrown; },
-    async resolve(path) { return { displayPath: path, targetKey: path }; },
+    async resolve(path) {
+        return { displayPath: path, targetKey: /** @type {import('@deepseek-ai/dsh-fs').FsTargetKey} */ (path) };
+    },
 });
 /**
  * A stand-in provider returning a bwrap profile.
@@ -89,7 +91,13 @@ test('the fence wrapper widens a containment denial in any confined mode', async
     await assert.rejects(noRoots.checkedTarget({ displayPath: '/outside/file.txt' }, { mode: 'workspace-write' }), { code: 'FS_SANDBOX_DENIED' });
     await assert.rejects(noRoots.checkedTarget({ displayPath: '/outside/file.txt' }, { mode: 'read-only' }), { code: 'FS_SANDBOX_DENIED' });
     // A target outside every extra root is still denied.
-    const outside = { ...fakeFs(denial()), async resolve(/** @type {string} */ path) { return { displayPath: path, targetKey: '/other' }; } };
+    /** @type {import('../src/fs.js').FenceService} */
+    const outside = {
+        ...fakeFs(denial()),
+        async resolve(path) {
+            return { displayPath: path, targetKey: /** @type {import('@deepseek-ai/dsh-fs').FsTargetKey} */ ('/other') };
+        },
+    };
     applyExtraDirsFence(outside, rootsFor);
     await assert.rejects(outside.checkedTarget({ displayPath: '/other/file.txt' }, { mode: 'workspace-write' }), { code: 'FS_SANDBOX_DENIED' });
     // Unrelated errors pass through untouched.

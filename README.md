@@ -187,13 +187,12 @@ the preset key otherwise (`workspace-write-extra` renders as
 `Workspace Write Extra`), while a supplied label is shown verbatim, in English,
 because the client localizes only its own built-in presets.
 
-Directories must be absolute; a leading `~` is expanded. Symlinks are resolved,
-and a missing or non-directory entry is **ignored with a warning** rather than
-created — granting a path nobody named would be the unsafe direction. Expansion
-is asynchronous, so a directory only becomes writable after its own successful
-expansion. A preset whose `sandbox` or `approval` is not one of the values above
-is likewise refused with a warning instead of being published, as are the
-reserved names `custom` and `auto`.
+Directory entries must be absolute. A leading `~` is expanded. Existing
+symlinks are resolved when the configuration is loaded. A missing directory
+is granted on the next call after it is created at its resolved path, without
+reloading the plugin. Non-directory entries are reported and skipped. A
+preset with an unsupported `sandbox` or `approval` value, or a reserved
+name (`custom` or `auto`), is reported and skipped.
 
 An entry prefixed with `workspace:` names a path **relative to the session
 workspace**, and is resolved separately for each session:
@@ -362,9 +361,12 @@ only the plugin must be reloaded.
 
 ## Typecheck
 
+```sh
+bun install --frozen-lockfile
+bun check           # checkJs over src/ and test/
 ```
-pnpm run typecheck  # tsc -p tsconfig.json: checkJs over src/ and test/
-```
+
+Bun uses Koffi's Linux prebuilt binary with its install script blocked.
 
 The DSH packages are peer/dev dependencies only for their `.d.ts`; the runtime
 imports nothing from them that the harness does not already provide.
@@ -372,8 +374,8 @@ imports nothing from them that the harness does not already provide.
 ## Tests
 
 ```
-pnpm test                        # node --test test/*.test.js
-node scripts/require-no-skips.mjs # same run, failing on any skip
+bun test
+bun run no-skips    # fail if any test is skipped
 ```
 
 `src/roots.js`, `src/plan.js`, `src/presets.js`, and the two wrappers are

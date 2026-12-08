@@ -149,11 +149,10 @@ system-prompt 服务在同一层内以名字为键，重名会被拒绝。
 （`workspace-write-extra` 显示为 `Workspace Write Extra`），而一旦提供标签，它会
 **原样显示为英文**——因为客户端只为自己的内置预设做本地化。
 
-目录必须是绝对路径；开头的 `~` 会被展开。符号链接会被解析，而**不存在或不是目录**的
-条目会被**忽略并告警**，而不是被创建——授予一个没人指定的路径是危险的方向。展开是异步
-的，因此某个目录只有在其自身展开成功之后才变为可写。若某个预设的 `sandbox` 或
-`approval` 不是上述取值，它同样会被拒绝并告警，而不会被发布；保留名 `custom` 与
-`auto` 也是如此。
+目录条目必须是绝对路径，开头的 `~` 会被展开。加载配置时会解析已有的符号链接。
+尚不存在的目录一旦在解析后的路径上创建，下次调用即可获得写权限，无需重载插件。
+指向非目录的条目会被跳过并告警。使用不受支持的 `sandbox` 或 `approval` 值，或使用
+保留名 `custom`、`auto` 的预设也会被跳过并告警。
 
 以 `workspace:` 前缀开头的条目表示**相对于会话工作区**的路径，并按每个会话各自解析：
 
@@ -289,15 +288,18 @@ profile 立即生效，只需重载插件。
 
 ## 类型检查
 
+```sh
+bun install --frozen-lockfile
+bun check           # 对 src/ 与 test/ 做 checkJs
 ```
-pnpm run typecheck  # tsc -p tsconfig.json：对 src/ 与 test/ 做 checkJs
-```
+
+Bun 使用 Koffi 的 Linux 预编译二进制，安装脚本保持禁用。
 
 ## 测试
 
 ```
-pnpm test                        # node --test test/*.test.js
-node scripts/require-no-skips.mjs # 同一批用例，遇到跳过即失败
+bun test
+bun run no-skips    # 有用例跳过即判失败
 ```
 
 `src/roots.js`、`src/plan.js`、`src/presets.js` 与两个包装都不依赖外部包，随处可运行。契约套件

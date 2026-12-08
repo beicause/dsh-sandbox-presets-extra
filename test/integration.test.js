@@ -7,7 +7,7 @@
  * running Harness, so it exercises the plugin's own wiring: service
  * registration, preset publication, fs containment retry, and bwrap argv.
  *
- * Run with `node --test test/integration.test.js`.
+ * Run with `bun test test/integration.test.js`.
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -41,14 +41,14 @@ const makeFixture = async () => {
     await mkdir(fixtureParent, { recursive: true });
     return mkdtemp(join(fixtureParent, 'esp-'));
 };
+/** @typedef {typeof import('../src/service.js').SandboxPresetsExtraService.Config} PresetConfigSchema */
 /**
  * Validate through the plugin's own schema, the way Cordis does before construction.
- *
- * @param {{ (config: unknown): unknown }} schema - the plugin's Config.
- * @param {unknown} config - the raw config table.
+ * @param {PresetConfigSchema} schema - the plugin's Config.
+ * @param {Parameters<PresetConfigSchema>[0]} config - the raw config table.
  * @returns {import('../src/contracts.js').SandboxPresetsConfig} the validated config.
  */
-const serviceConfig = (schema, config) => /** @type {import('../src/contracts.js').SandboxPresetsConfig} */ (schema(config));
+const serviceConfig = (schema, config) => schema(config);
 /**
  * A stand-in for the volatile config field, which is read through `.get()`.
  *
@@ -663,7 +663,7 @@ test('a workspace entry that escapes the workspace is never granted', { skip: sk
         await rm(base, { recursive: true, force: true });
     }
 });
-test('a workspace subpath that vanished never breaks a confined command', { skip: skip || sandboxLocal === undefined ? 'the DSH sandbox package is not resolvable here' : false }, async () => {
+test('bwrap picks up late directories and drops vanished or redirected roots', { skip: skip || sandboxLocal === undefined ? 'the DSH sandbox package is not resolvable here' : false }, async () => {
     if (sandboxLocal === undefined)
         return;
     const { SandboxPresetsExtraService } = await import('../src/service.js');
@@ -671,6 +671,7 @@ test('a workspace subpath that vanished never breaks a confined command', { skip
     try {
         const workspace = join(base, 'workspace');
         const stale = join(workspace, 'stale');
+        const late = join(base, 'pending', 'late');
         await mkdir(stale, { recursive: true });
         const session = { id: 'inside', header: { cwd: workspace } };
         const sandbox = new sandboxLocal.LocalSandboxProvider(new Context(), { runnerCommand: [], runnerFailureSignatures: [], probeTimeoutMs: 5_000 });
@@ -681,7 +682,7 @@ test('a workspace subpath that vanished never breaks a confined command', { skip
             sessions: { get: (/** @type {string} */ id) => (id === session.id ? session : undefined) },
         });
         const service = new SandboxPresetsExtraService(asContext(ctx), serviceConfig(SandboxPresetsExtraService.Config, {
-            presets: { extra: { writableDirs: ['workspace:stale', 'workspace:missing'] } },
+            presets: { extra: { writableDirs: ['workspace:stale', 'workspace:missing', late] } },
         }));
         await service.ready();
         const argv = ['bash', '-c', 'true'];
@@ -696,21 +697,23 @@ test('a workspace subpath that vanished never breaks a confined command', { skip
             }
             return binds;
         };
-        // The subpath that does not exist is not granted, so the note and the
-        // fence agree, and no bind source is invented.
         assert.deepEqual(service.rootsFor(session), [stale]);
         const existing = bindsOf(await sandbox.confine(argv, policy));
         assert.ok(existing.includes(stale), existing.join(','));
         assert.ok(!existing.includes(join(workspace, 'missing')), existing.join(','));
-        // A directory that vanishes after it was granted is dropped right before
-        // the profile is built. Bwrap refuses a bind source that is not there,
-        // which would cost the session every shell command rather than one
-        // refused write.
+        assert.ok(!existing.includes(late), existing.join(','));
+        await mkdir(late, { recursive: true });
+        assert.deepEqual(service.rootsFor(session), [late, stale]);
+        assert.ok(bindsOf(await sandbox.confine(argv, policy)).includes(late));
         await rm(stale, { recursive: true, force: true });
+        await rm(late, { recursive: true });
+        await symlink(workspace, late);
+        assert.deepEqual(service.rootsFor(session), []);
         const after = await sandbox.confine(argv, policy);
         assert.equal(after.argv[0], 'bwrap', 'the profile is still a usable bwrap command');
         const binds = bindsOf(after);
         assert.ok(!binds.includes(stale), binds.join(','));
+        assert.ok(!binds.includes(late), binds.join(','));
         assert.deepEqual(after.argv.slice(after.argv.indexOf('--') + 1), argv, 'the wrapped command is unchanged');
     }
     finally {
@@ -745,7 +748,7 @@ test('an unusable configured directory is ignored, never granted', { skip }, asy
         assert.equal(warnings.length, 1, warnings.join('\n'));
         assert.match(warnings[0], /ignoring unusable configured presets/);
         assert.match(warnings[0], /not a directory/);
-        assert.match(warnings[0], /does not exist/);
+        assert.match(warnings[0], /not an absolute path/);
         assert.match(warnings[0], /unknown sandbox mode "not-a-mode"/);
     }
     finally {

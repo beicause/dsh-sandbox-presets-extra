@@ -7,7 +7,7 @@
 
 import { realpathSync, statSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { homedir } from 'node:os'
 
 /** @typedef {import('./contracts.js').RejectedEntry} RejectedEntry */
@@ -104,6 +104,31 @@ function readWorkspaceEntry(entry) {
 }
 
 /**
+ * Keep a missing suffix anchored to its nearest existing directory. Callers
+ * must verify that the resulting path resolves to itself before granting it.
+ *
+ * @param {string} path - an absolute path that failed to resolve with ENOENT.
+ * @returns {Promise<string | undefined>}
+ */
+async function deferredDirectory(path) {
+  if (path.split(sep).includes('..')) return undefined
+  const suffix = [basename(path)]
+  let ancestor = dirname(path)
+  for (;;) {
+    try {
+      const canonical = await realpath(ancestor)
+      return (await stat(canonical)).isDirectory() ? join(canonical, ...suffix) : undefined
+    } catch (error) {
+      if (codeOf(error) !== 'ENOENT') throw error
+    }
+    const parent = dirname(ancestor)
+    if (parent === ancestor) return undefined
+    suffix.unshift(basename(ancestor))
+    ancestor = parent
+  }
+}
+
+/**
  * Resolve the configured extra directories to the canonical paths the
  * enforcement layers actually compare. Symlinks are resolved because bwrap
  * binds and the fs fence's containment check both match real paths.
@@ -113,13 +138,11 @@ function readWorkspaceEntry(entry) {
  * as a workspace subpath instead, for the enforcement layer to resolve against
  * the workspace root of the session making the call.
  *
- * A missing or non-directory entry is reported instead of being invented:
- * granting a path the caller never named would be the unsafe direction. The
- * same applies to a `..` inside a workspace subpath, which is refused rather
- * than silently clamped.
+ * A missing directory is kept as a candidate at its configured destination.
+ * It becomes usable once that path resolves to itself as a directory.
  *
  * @param {unknown} entries - raw configured directory entries.
- * @returns {Promise<ExpandedDirs>} the usable canonical directories, the
+ * @returns {Promise<ExpandedDirs>} the canonical directory candidates, the
  *   workspace subpaths, and the rejected entries.
  */
 export async function expandExtraDirs(entries) {
@@ -160,7 +183,17 @@ export async function expandExtraDirs(entries) {
     try {
       canonical = await realpath(absolute)
     } catch (error) {
-      rejected.push({ entry, reason: isMissing(error) ? 'does not exist' : detailOf(error) })
+      try {
+        const deferred = codeOf(error) === 'ENOENT' ? await deferredDirectory(absolute) : undefined
+        if (deferred === undefined) {
+          rejected.push({ entry, reason: isMissing(error) ? 'does not exist' : detailOf(error) })
+        } else if (!seen.has(deferred)) {
+          seen.add(deferred)
+          dirs.push(deferred)
+        }
+      } catch (deferredError) {
+        rejected.push({ entry, reason: detailOf(deferredError) })
+      }
       continue
     }
     let info

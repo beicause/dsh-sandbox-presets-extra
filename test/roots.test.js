@@ -45,14 +45,14 @@ test('expandExtraDirs keeps directories, dedupes, and reports the rest', async (
             'relative',
             '',
         ]);
-        assert.deepEqual(dirs, [dir]);
+        assert.deepEqual(dirs, [dir, join(base, 'missing')]);
+        assert.deepEqual(existingDirectories(dirs), [dir]);
         const reasons = rejected.map(({ reason }) => reason);
         assert.ok(reasons.includes('not a directory'), reasons.join(' | '));
-        assert.ok(reasons.includes('does not exist'), reasons.join(' | '));
         assert.ok(reasons.some((reason) => reason.startsWith('not an absolute path')), reasons.join(' | '));
         // The blank entry is rejected with its own reason.
         assert.ok(reasons.includes('blank entry'), reasons.join(' | '));
-        assert.equal(rejected.length, 4);
+        assert.equal(rejected.length, 3);
     });
 });
 test('expandExtraDirs resolves a symlinked directory to its target', async () => {

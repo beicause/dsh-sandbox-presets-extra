@@ -11,7 +11,7 @@
  * outside an installed profile; run it from a profile to exercise the real
  * classes.
  *
- * Run with `node --test test/contract.test.js`.
+ * Run with `bun test test/contract.test.js`.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -249,7 +249,8 @@ test('the stock session store still looks a live session up by id', {
     assert.equal(typeof sessionStore.SessionStore.prototype.get, 'function', 'get is the accessor the plugin reads');
     const store = new sessionStore.SessionStore(new Context());
     assert.equal(Object.hasOwn(store, 'get'), false, 'the seam is inherited, as the plugin assumes');
-    assert.equal(store.get('session-that-does-not-exist'), undefined, 'an unknown id reads as no session');
+    const missingId = /** @type {import('@deepseek-ai/dsh-session').SessionId} */ ('session-that-does-not-exist');
+    assert.equal(store.get(missingId), undefined, 'an unknown id reads as no session');
 });
 /**
  * The prompt registry src/service.js places its own note through.

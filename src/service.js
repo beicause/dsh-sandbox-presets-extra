@@ -39,7 +39,7 @@ import z from '@deepseek-ai/schemastery'
 import { applyExtraDirsFence } from './fs.js'
 import { applyExtraDirsConfine } from './provider.js'
 import { isAbsolute } from 'node:path'
-import { WORKSPACE_PREFIX, canonicalRootOf, detailOf, existingDevicePaths, workspaceEntryPath } from './roots.js'
+import { WORKSPACE_PREFIX, canonicalRootOf, detailOf, existingDevicePaths, existingDirectories, workspaceEntryPath } from './roots.js'
 import {
   APPROVAL_POLICIES,
   DEFAULT_APPROVAL,
@@ -227,7 +227,7 @@ export class SandboxPresetsExtraService extends Service {
     this.config = config
     /** Normalized configured presets, in configuration order. @type {PresetEntry[]} */
     this._presets = []
-    /** Canonical directories per preset name. @type {Map<string, string[]>} */
+    /** Canonical directory candidates per preset name. @type {Map<string, string[]>} */
     this._dirs = new Map()
     /** Workspace subpaths per preset name. @type {Map<string, string[]>} */
     this._workspace = new Map()
@@ -525,13 +525,13 @@ export class SandboxPresetsExtraService extends Service {
   }
 
   /**
-   * The canonical directories one configured preset grants.
+   * The configured absolute directories that still resolve at their pinned paths.
    *
    * @param {string} presetName - one configured preset name.
-   * @returns {readonly string[]} the canonical directories of that preset.
+   * @returns {readonly string[]} the currently grantable directories of that preset.
    */
   dirsForPreset(presetName) {
-    return this._dirs.get(presetName) ?? []
+    return existingDirectories(this._dirs.get(presetName) ?? [])
   }
 
   /**

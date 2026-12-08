@@ -16,7 +16,7 @@
  * Every case skips when the DSH packages are not resolvable, which is the case
  * outside an installed profile.
  *
- * Run with `node --test test/prompt-injection.test.js`.
+ * Run with `bun test test/prompt-injection.test.js`.
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
@@ -71,7 +71,8 @@ const mountService = async (/** @type {{ presets: Record<string, unknown>, selec
         sandbox: {},
     });
     const { SandboxPresetsExtraService } = await import('../src/service.js');
-    const mounted = host.ctx.plugin(SandboxPresetsExtraService, { presets: options.presets });
+    const presetsConfig = /** @type {NonNullable<Parameters<typeof SandboxPresetsExtraService.Config>[0]>['presets']} */ (options.presets);
+    const mounted = host.ctx.plugin(SandboxPresetsExtraService, { presets: presetsConfig });
     await host.settle(400);
     return { host, session, presets, mounted };
 };

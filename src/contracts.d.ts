@@ -72,9 +72,9 @@ export interface NormalizedPresets {
   readonly rejected: RejectedPreset[];
 }
 
-/** The usable directories plus the entries that were rejected. */
+/** Directory candidates plus the entries that were rejected. */
 export interface ExpandedDirs {
-  /** Canonical absolute directories, usable as they are. */
+  /** Pinned absolute directories to check before granting. */
   readonly dirs: string[];
   /** Subpaths of the session workspace, resolvable only per session. */
   readonly workspaceDirs: string[];
@@ -83,7 +83,7 @@ export interface ExpandedDirs {
 
 /** The outcome of expanding every preset's configured directories. */
 export interface ExpandedPresetDirs {
-  /** Canonical absolute directories per preset name. */
+  /** Pinned absolute directory candidates per preset name. */
   readonly roots: Map<string, string[]>;
   /**
    * Workspace subpaths per preset name. These name directories inside the

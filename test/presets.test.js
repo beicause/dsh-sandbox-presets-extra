@@ -4,7 +4,7 @@
  * `src/presets.js` is dependency-free by design (it only reaches the pure
  * `src/roots.js` helpers), so these run without the DSH packages.
  *
- * Run with `node --test test/presets.test.js`.
+ * Run with `bun test test/presets.test.js`.
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -93,12 +93,11 @@ test('expandPresetDirs keeps each preset separate and reports the unusable entri
         });
         const { roots, workspaceRoots, unusable } = await expandPresetDirs(entries);
         assert.deepEqual(roots.get('rust'), [good]);
-        assert.deepEqual(roots.get('scratch'), [also]);
+        assert.deepEqual(roots.get('scratch'), [also, join(base, 'missing')]);
         assert.deepEqual(workspaceRoots.get('rust'), []);
         assert.deepEqual(workspaceRoots.get('scratch'), []);
-        assert.deepEqual(unusable.map(({ name }) => name), ['rust', 'scratch']);
+        assert.deepEqual(unusable.map(({ name }) => name), ['rust']);
         assert.match(unusable[0].reason, /not a directory/);
-        assert.match(unusable[1].reason, /does not exist/);
     }
     finally {
         await rm(base, { recursive: true, force: true });
